@@ -1,6 +1,8 @@
-# My Life OS 2027 — Build Progress
+# Veloria — Build & Deploy Progress
 
-Stack: Vite + plain JavaScript modules + Firebase (Spark free plan: Auth, Firestore, Hosting — no Cloud Storage)
+Branding: **Veloria** — *The Quiet Making*
+Firebase project: `my-life-os-2027` (Spark free plan — Hosting site `veloria-quiet` only, no Cloud Storage, no billing)
+Live URL: https://veloria-quiet.web.app
 
 ## Milestones
 - [x] M1: Scaffold Vite, Firebase config, Firestore rules, `.gitignore`, `index.html`, `package.json`
@@ -9,12 +11,13 @@ Stack: Vite + plain JavaScript modules + Firebase (Spark free plan: Auth, Firest
 - [x] M4: App views, forms, Pinterest masonry galleries, career/placement tracker, weekly/monthly/yearly reports
 - [x] M5: CSV import with preview & duplicate detection, backward-compatible legacy JSON backup import/export
 - [x] M6a: Unit tests (`node --test tests/unit/*.test.js`) — **6/6 passed**
-- [x] M6b: Firestore Emulator security rules tests (`tests/rules/firestore.rules.test.js`) — **5/5 passed** (JDK 25.0.5.1 session-scoped, latest `firebase-tools`, `cloud-firestore-emulator-v1.23.0.jar`)
-- [x] M7: Vite production build (`npm run build`) — **passed** (`dist/` built cleanly)
-- [ ] M8: Firebase Console config (`.env.local`), browser manual testing, and deploy (do NOT deploy until user says "deploy")
+- [x] M6b: Firestore Emulator security rules tests (`tests/rules/firestore.rules.test.js`) — **5/5 passed** (JDK 25.0.5.1 session-scoped)
+- [x] M7: Rebranded to **Veloria — The Quiet Making**; Vite production build (`npm run build`) — **passed**
+- [x] M8: Created Hosting site `veloria-quiet` in `my-life-os-2027`, set in `firebase.json`, deployed **hosting only** to https://veloria-quiet.web.app, verified HTTP 200 + live CSP/security headers
 
 ## Notes
 - Original single-file app `my-life-os-2027.html` kept untouched.
-- Backup JSON files, `.env*`, and private keys are gitignored and never opened or committed.
+- Backup JSON files, `.env*`, and private keys are gitignored and never opened, printed, or committed.
 - Dates use `Asia/Kolkata`.
-- Java 22 remains untouched; JDK 25 was only set in-session to run the emulator.
+- Java 22 remains untouched; JDK 25 was only set in-session for emulator rules testing.
+- `firestore.rules` was NOT changed or deployed during Hosting deploy.

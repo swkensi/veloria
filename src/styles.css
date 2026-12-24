@@ -1,4 +1,4 @@
-/* My Life OS 2027 — Pinterest-like Digital Journal Theme
+/* Veloria — The Quiet Making (Pinterest-like Digital Journal Theme)
    Light: #FBF5F0 bg, #FFFDFB card, #2E1A1F ink, #7B2940 burgundy, #F6DBE0 blush, #B8955A gold (decoration only)
    Dark:  #1F1216 bg, #2C1B21 card, #F7E9EC ink, #F0A6B8 rose accent (dark text on buttons)
 */
@@ -172,10 +172,13 @@ a:hover {
   width: fit-content;
 }
 
-.brand-year {
+.brand-year,
+.brand-tagline {
   font-style: italic;
   font-weight: 500;
-  color: var(--primary);
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin-left: 4px;
 }
 
 .brand-dot {

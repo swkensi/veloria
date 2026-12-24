@@ -70,7 +70,7 @@ export async function clearFirestoreOfflineCache() {
     if (err?.code === 'failed-precondition') {
       return {
         cleared: false,
-        reason: 'Another tab of My Life OS is open. Close other tabs to finish clearing cached data on this device.',
+        reason: 'Another tab of Veloria is open. Close other tabs to finish clearing cached data on this device.',
       };
     }
     return {

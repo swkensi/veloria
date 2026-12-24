@@ -4,7 +4,8 @@ export function renderSetupMissing() {
   return `
     <div class="auth-shell">
       <div class="auth-card">
-        <h1>My Life OS 2027</h1>
+        <h1>Veloria</h1>
+        <p class="muted" style="margin-top:-6px;"><em>The Quiet Making</em></p>
         <div class="hero-divider" aria-hidden="true"><span class="hero-diamond"></span></div>
         <p>Firebase configuration is not set up yet.</p>
         <p class="muted">Copy <code>.env.example</code> to <code>.env.local</code>, add your Firebase Web App keys from Firebase Console, and restart Vite.</p>
@@ -20,7 +21,8 @@ export function renderAuthScreen(mode = 'login', prefillEmail = '') {
   return `
     <div class="auth-shell">
       <div class="auth-card">
-        <h1 class="hero-title" style="margin-bottom:4px;">My Life OS 2027</h1>
+        <h1 class="hero-title" style="margin-bottom:4px;">Veloria</h1>
+        <p class="muted" style="margin:0 0 4px;"><em>The Quiet Making</em></p>
         <div class="hero-divider" aria-hidden="true"><span class="hero-diamond"></span></div>
         <p class="muted">Your private digital diary, planner, and career tracker.</p>
 

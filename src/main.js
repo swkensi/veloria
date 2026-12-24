@@ -474,7 +474,7 @@ addEventListener('click', async (e) => {
     if (btn.id === 'verify-check') {
       const verified = await refreshVerificationStatus();
       if (verified) {
-        alertBar('Email verified! Welcome to My Life OS.', 'ok');
+        alertBar('Email verified! Welcome to Veloria.', 'ok');
         startListeners(currentUser.uid, () => {
           if (!isEditingInput()) renderApp();
         });
