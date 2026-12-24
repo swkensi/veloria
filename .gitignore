@@ -1,3 +1,16 @@
 life-os-backup-*.json
-.env*
+*backup*.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+serviceAccount*.json
 node_modules/
+dist/
+.firebase/
+*-debug.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+coverage/

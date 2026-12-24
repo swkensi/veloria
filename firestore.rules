@@ -1,0 +1,126 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isSignedIn()
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+    }
+
+    function isDateId(dateId) {
+      return dateId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidCollection(col) {
+      return col in [
+        'activities',
+        'goals',
+        'learning',
+        'money',
+        'wellness',
+        'events',
+        'memories',
+        'vision',
+        'growth',
+        'letters',
+        'career'
+      ];
+    }
+
+    function isValidTheme(theme) {
+      return theme is string && theme in ['', 'light', 'dark'];
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasOnly(['schemaVersion', 'theme', 'habits', 'updatedAt'])
+        && data.habits is list
+        && data.habits.size() <= 200
+        && (!('theme' in data) || isValidTheme(data.theme))
+        && (!('schemaVersion' in data) || data.schemaVersion is int);
+    }
+
+    function isValidDiary(data) {
+      return data.keys().hasOnly([
+          'text', 'mood', 'energy', 'tags', 'fav',
+          'p', 'tasks', 'done', 'photoIds', 'updatedAt'
+        ])
+        && (!('text' in data) || (data.text is string && data.text.size() <= 50000))
+        && (!('mood' in data) || (data.mood is string && data.mood.size() <= 40))
+        && (!('energy' in data) || (data.energy is string && data.energy.size() <= 40))
+        && (!('tags' in data) || (data.tags is string && data.tags.size() <= 500))
+        && (!('fav' in data) || data.fav is bool)
+        && (!('p' in data) || (data.p is map && data.p.size() <= 30))
+        && (!('tasks' in data) || (data.tasks is list && data.tasks.size() <= 200))
+        && (!('done' in data) || (data.done is map && data.done.size() <= 200))
+        && (!('photoIds' in data) || (data.photoIds is list && data.photoIds.size() <= 30));
+    }
+
+    function isValidPhoto(data) {
+      return data.keys().hasOnly([
+          'dataUrl', 'mimeType', 'sizeBytes', 'ownerType', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.dataUrl is string
+        && data.dataUrl.size() > 30
+        && data.dataUrl.size() <= 200000
+        && data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && data.mimeType is string
+        && data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+        && data.sizeBytes is int
+        && data.sizeBytes > 0
+        && data.sizeBytes <= 200000
+        && (!('ownerType' in data) || data.ownerType in ['diary', 'memories', 'vision', 'other'])
+        && (!('ownerId' in data) || (data.ownerId is string && data.ownerId.size() <= 120));
+    }
+
+    function isValidItem(data) {
+      return data.keys().size() <= 30
+        && !('photo' in data);
+    }
+
+    // Per-user settings doc (habits, theme, schemaVersion)
+    match /users/{uid} {
+      allow read: if isVerifiedOwner(uid);
+      allow create, update: if isVerifiedOwner(uid) && isValidSettings(request.resource.data);
+      allow delete: if isVerifiedOwner(uid);
+
+      // Daily diary entries (YYYY-MM-DD)
+      match /diary/{dateId} {
+        allow read: if isVerifiedOwner(uid);
+        allow create, update: if isVerifiedOwner(uid)
+          && isDateId(dateId)
+          && isValidDiary(request.resource.data);
+        allow delete: if isVerifiedOwner(uid);
+      }
+
+      // Synced compressed photos (one per document, strictly < 200 KB)
+      match /photos/{photoId} {
+        allow read: if isVerifiedOwner(uid);
+        allow create, update: if isVerifiedOwner(uid)
+          && photoId.size() <= 120
+          && isValidPhoto(request.resource.data);
+        allow delete: if isVerifiedOwner(uid);
+      }
+
+      // Structured life-OS modules (activities, goals, learning, money, wellness, events, memories, vision, growth, letters, career)
+      match /{col}/{docId} {
+        allow read: if isVerifiedOwner(uid) && isValidCollection(col);
+        allow create, update: if isVerifiedOwner(uid)
+          && isValidCollection(col)
+          && docId.size() <= 120
+          && isValidItem(request.resource.data);
+        allow delete: if isVerifiedOwner(uid) && isValidCollection(col);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

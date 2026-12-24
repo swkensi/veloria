@@ -1,0 +1,21 @@
+{
+  "name": "my-life-os-2027",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-user private digital diary and life planner (2026-12-22 to 2027-12-31) with Vite and Firebase.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/unit/*.test.js",
+    "test:rules": "firebase emulators:exec --only firestore \"node --test tests/rules/firestore.rules.test.js\""
+  },
+  "dependencies": {
+    "firebase": "^11.1.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "vite": "^6.0.0"
+  }
+}

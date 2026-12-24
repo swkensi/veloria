@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="description" content="A private multi-user digital diary and life planner for 22 December 2026 to 31 December 2027, with calendar, habits, goals, learning, career tracker, money, wellness, memories, and reports.">
+  <meta name="color-scheme" content="light dark">
+  <title>My Life OS 2027</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="topbar" id="topbar" hidden>
+    <div class="topbar-inner">
+      <a href="#home" class="brand" aria-label="My Life OS 2027 Home">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>My Life OS <span class="brand-year">2027</span></span>
+      </a>
+      <nav id="nav" aria-label="Main navigation"></nav>
+    </div>
+  </header>
+  <main id="app" class="app-main">Opening your diary…</main>
+  <div id="alert-bar" class="alert-bar" role="alert" aria-live="assertive" hidden></div>
+  <div id="status-pill" class="status-pill" role="status" aria-live="polite" hidden></div>
+  <div id="modal-root"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
