@@ -11,9 +11,10 @@ Live URL: https://veloria-quiet.web.app
 - [x] M4: App views, forms, Pinterest masonry galleries, career/placement tracker, weekly/monthly/yearly reports
 - [x] M5: CSV import with preview & duplicate detection, backward-compatible legacy JSON backup import/export
 - [x] M6a: Unit tests (`node --test tests/unit/*.test.js`) — **6/6 passed**
-- [x] M6b: Firestore Emulator security rules tests (`tests/rules/firestore.rules.test.js`) — **5/5 passed** (JDK 25.0.5.1 session-scoped)
+- [x] M6b: Firestore Emulator security rules tests (`tests/rules/firestore.rules.test.js`) — **5/5 passed** (JDK 25 session-scoped)
 - [x] M7: Rebranded to **Veloria — The Quiet Making**; Vite production build (`npm run build`) — **passed**
 - [x] M8: Created Hosting site `veloria-quiet` in `my-life-os-2027`, set in `firebase.json`, deployed **hosting only** to https://veloria-quiet.web.app, verified HTTP 200 + live CSP/security headers
+- [x] M9: Added privacy note on login/create-account screens and professional `README.md`
 
 ## Notes
 - Original single-file app `my-life-os-2027.html` kept untouched.

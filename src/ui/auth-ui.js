@@ -58,6 +58,11 @@ export function renderAuthScreen(mode = 'login', prefillEmail = '') {
               : `<button type="button" class="btn-ghost btn-sm" data-auth-mode="reset">Forgot password?</button>`
           }
         </div>
+        ${
+          isReset
+            ? ''
+            : `<p class="small muted" style="margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line);text-align:center;">Your data is stored in Google Firebase. Other users cannot see it. The project owner can access it through the Firebase Console. It is not end-to-end encrypted.</p>`
+        }
       </div>
     </div>
   `;
