@@ -1,0 +1,3 @@
+life-os-backup-*.json
+.env*
+node_modules/
