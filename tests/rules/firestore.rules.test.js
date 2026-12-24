@@ -6,7 +6,7 @@ import {
   assertSucceeds,
   assertFails,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 
 const PROJECT_ID = 'my-life-os-rules-test';
 let testEnv;
@@ -38,23 +38,148 @@ function unverifiedUser(uid) {
   return testEnv.authenticatedContext(uid, { email_verified: false }).firestore();
 }
 
-test('unauthenticated users cannot read or write any data', async () => {
+async function seedAliceData() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'users', 'alice'), {
+      schemaVersion: 1,
+      theme: 'light',
+      habits: [{ id: 'h0', n: 'Yoga' }],
+    });
+    await setDoc(doc(adminDb, 'users', 'alice', 'diary', '2026-12-24'), {
+      text: 'Alice private diary',
+      mood: 'Calm',
+      energy: 'High',
+      tags: 'private',
+      fav: true,
+      p: {},
+      tasks: [{ id: 't1', t: 'Study', done: false }],
+      done: { h0: true },
+      photoIds: ['ph1'],
+    });
+    await setDoc(doc(adminDb, 'users', 'alice', 'career', 'c1'), {
+      id: 'c1',
+      company: 'Acme',
+      role: 'Intern',
+      status: 'Applied',
+    });
+    await setDoc(doc(adminDb, 'users', 'alice', 'photos', 'ph1'), {
+      dataUrl: validJpegDataUrl,
+      mimeType: 'image/jpeg',
+      sizeBytes: validJpegDataUrl.length,
+      ownerType: 'diary',
+      ownerId: '2026-12-24',
+    });
+  });
+}
+
+test('signed-out users cannot read, write, or delete User A data including photos', async () => {
+  await seedAliceData();
   const db = testEnv.unauthenticatedContext().firestore();
+
+  // Settings
   await assertFails(getDoc(doc(db, 'users', 'alice')));
   await assertFails(setDoc(doc(db, 'users', 'alice'), { schemaVersion: 1, theme: '', habits: [] }));
-});
+  await assertFails(deleteDoc(doc(db, 'users', 'alice')));
 
-test('unverified email users cannot read or write their own data', async () => {
-  const db = unverifiedUser('alice');
-  await assertFails(setDoc(doc(db, 'users', 'alice'), { schemaVersion: 1, theme: '', habits: [] }));
+  // Diary
   await assertFails(getDoc(doc(db, 'users', 'alice', 'diary', '2026-12-24')));
+  await assertFails(setDoc(doc(db, 'users', 'alice', 'diary', '2026-12-24'), { text: 'hijack', fav: false }));
+  await assertFails(deleteDoc(doc(db, 'users', 'alice', 'diary', '2026-12-24')));
+
+  // Career item
+  await assertFails(getDoc(doc(db, 'users', 'alice', 'career', 'c1')));
+  await assertFails(setDoc(doc(db, 'users', 'alice', 'career', 'c1'), { id: 'c1', company: 'Evil' }));
+  await assertFails(deleteDoc(doc(db, 'users', 'alice', 'career', 'c1')));
+
+  // Photos
+  await assertFails(getDoc(doc(db, 'users', 'alice', 'photos', 'ph1')));
   await assertFails(
-    setDoc(doc(db, 'users', 'alice', 'diary', '2026-12-24'), { text: 'secret', fav: false })
+    setDoc(doc(db, 'users', 'alice', 'photos', 'ph1'), {
+      dataUrl: validJpegDataUrl,
+      mimeType: 'image/jpeg',
+      sizeBytes: validJpegDataUrl.length,
+      ownerType: 'diary',
+      ownerId: '2026-12-24',
+    })
   );
+  await assertFails(deleteDoc(doc(db, 'users', 'alice', 'photos', 'ph1')));
 });
 
-test('verified user can read/write own settings, diary, career, and photos', async () => {
+test('unverified users cannot read, write, or delete their own or User A data including photos', async () => {
+  await seedAliceData();
+  const unverifiedAlice = unverifiedUser('alice');
+
+  // Settings
+  await assertFails(getDoc(doc(unverifiedAlice, 'users', 'alice')));
+  await assertFails(setDoc(doc(unverifiedAlice, 'users', 'alice'), { schemaVersion: 1, theme: '', habits: [] }));
+  await assertFails(deleteDoc(doc(unverifiedAlice, 'users', 'alice')));
+
+  // Diary
+  await assertFails(getDoc(doc(unverifiedAlice, 'users', 'alice', 'diary', '2026-12-24')));
+  await assertFails(
+    setDoc(doc(unverifiedAlice, 'users', 'alice', 'diary', '2026-12-24'), { text: 'secret', fav: false })
+  );
+  await assertFails(deleteDoc(doc(unverifiedAlice, 'users', 'alice', 'diary', '2026-12-24')));
+
+  // Career item
+  await assertFails(getDoc(doc(unverifiedAlice, 'users', 'alice', 'career', 'c1')));
+  await assertFails(setDoc(doc(unverifiedAlice, 'users', 'alice', 'career', 'c1'), { id: 'c1', company: 'X' }));
+  await assertFails(deleteDoc(doc(unverifiedAlice, 'users', 'alice', 'career', 'c1')));
+
+  // Photos
+  await assertFails(getDoc(doc(unverifiedAlice, 'users', 'alice', 'photos', 'ph1')));
+  await assertFails(
+    setDoc(doc(unverifiedAlice, 'users', 'alice', 'photos', 'ph1'), {
+      dataUrl: validJpegDataUrl,
+      mimeType: 'image/jpeg',
+      sizeBytes: validJpegDataUrl.length,
+      ownerType: 'diary',
+      ownerId: '2026-12-24',
+    })
+  );
+  await assertFails(deleteDoc(doc(unverifiedAlice, 'users', 'alice', 'photos', 'ph1')));
+});
+
+test('verified User B cannot read, write, or delete User A data including photos', async () => {
+  await seedAliceData();
+  const bob = verifiedUser('bob');
+
+  // Settings
+  await assertFails(getDoc(doc(bob, 'users', 'alice')));
+  await assertFails(setDoc(doc(bob, 'users', 'alice'), { schemaVersion: 1, theme: 'dark', habits: [] }));
+  await assertFails(deleteDoc(doc(bob, 'users', 'alice')));
+
+  // Diary
+  await assertFails(getDoc(doc(bob, 'users', 'alice', 'diary', '2026-12-24')));
+  await assertFails(
+    setDoc(doc(bob, 'users', 'alice', 'diary', '2026-12-24'), { text: 'Hacked', fav: false })
+  );
+  await assertFails(deleteDoc(doc(bob, 'users', 'alice', 'diary', '2026-12-24')));
+
+  // Career item
+  await assertFails(getDoc(doc(bob, 'users', 'alice', 'career', 'c1')));
+  await assertFails(setDoc(doc(bob, 'users', 'alice', 'career', 'c1'), { id: 'c1', company: 'Evil' }));
+  await assertFails(deleteDoc(doc(bob, 'users', 'alice', 'career', 'c1')));
+
+  // Photos
+  await assertFails(getDoc(doc(bob, 'users', 'alice', 'photos', 'ph1')));
+  await assertFails(
+    setDoc(doc(bob, 'users', 'alice', 'photos', 'ph1'), {
+      dataUrl: validJpegDataUrl,
+      mimeType: 'image/jpeg',
+      sizeBytes: validJpegDataUrl.length,
+      ownerType: 'diary',
+      ownerId: '2026-12-24',
+    })
+  );
+  await assertFails(deleteDoc(doc(bob, 'users', 'alice', 'photos', 'ph1')));
+});
+
+test('verified User A can read, write, update, and delete own data including photos', async () => {
   const alice = verifiedUser('alice');
+
+  // Settings
   await assertSucceeds(
     setDoc(doc(alice, 'users', 'alice'), {
       schemaVersion: 1,
@@ -63,7 +188,9 @@ test('verified user can read/write own settings, diary, career, and photos', asy
     })
   );
   await assertSucceeds(getDoc(doc(alice, 'users', 'alice')));
+  await assertSucceeds(updateDoc(doc(alice, 'users', 'alice'), { theme: 'dark' }));
 
+  // Diary
   await assertSucceeds(
     setDoc(doc(alice, 'users', 'alice', 'diary', '2026-12-24'), {
       text: 'Private note',
@@ -77,7 +204,10 @@ test('verified user can read/write own settings, diary, career, and photos', asy
       photoIds: ['ph1'],
     })
   );
+  await assertSucceeds(getDoc(doc(alice, 'users', 'alice', 'diary', '2026-12-24')));
+  await assertSucceeds(updateDoc(doc(alice, 'users', 'alice', 'diary', '2026-12-24'), { mood: 'Happy' }));
 
+  // Career item
   await assertSucceeds(
     setDoc(doc(alice, 'users', 'alice', 'career', 'c1'), {
       id: 'c1',
@@ -86,7 +216,10 @@ test('verified user can read/write own settings, diary, career, and photos', asy
       status: 'Applied',
     })
   );
+  await assertSucceeds(getDoc(doc(alice, 'users', 'alice', 'career', 'c1')));
+  await assertSucceeds(updateDoc(doc(alice, 'users', 'alice', 'career', 'c1'), { status: 'Interview' }));
 
+  // Photos
   await assertSucceeds(
     setDoc(doc(alice, 'users', 'alice', 'photos', 'ph1'), {
       dataUrl: validJpegDataUrl,
@@ -96,40 +229,16 @@ test('verified user can read/write own settings, diary, career, and photos', asy
       ownerId: '2026-12-24',
     })
   );
+  await assertSucceeds(getDoc(doc(alice, 'users', 'alice', 'photos', 'ph1')));
 
+  // Deletes
   await assertSucceeds(deleteDoc(doc(alice, 'users', 'alice', 'photos', 'ph1')));
+  await assertSucceeds(deleteDoc(doc(alice, 'users', 'alice', 'career', 'c1')));
+  await assertSucceeds(deleteDoc(doc(alice, 'users', 'alice', 'diary', '2026-12-24')));
+  await assertSucceeds(deleteDoc(doc(alice, 'users', 'alice')));
 });
 
-test('user B cannot read, modify, or delete user A data (strict isolation)', async () => {
-  const alice = verifiedUser('alice');
-  const bob = verifiedUser('bob');
-
-  await assertSucceeds(
-    setDoc(doc(alice, 'users', 'alice', 'diary', '2026-12-24'), {
-      text: 'Alice private diary',
-      fav: false,
-    })
-  );
-  await assertSucceeds(
-    setDoc(doc(alice, 'users', 'alice', 'photos', 'ph1'), {
-      dataUrl: validJpegDataUrl,
-      mimeType: 'image/jpeg',
-      sizeBytes: validJpegDataUrl.length,
-      ownerType: 'diary',
-      ownerId: '2026-12-24',
-    })
-  );
-
-  await assertFails(getDoc(doc(bob, 'users', 'alice', 'diary', '2026-12-24')));
-  await assertFails(
-    setDoc(doc(bob, 'users', 'alice', 'diary', '2026-12-24'), { text: 'Hacked', fav: false })
-  );
-  await assertFails(deleteDoc(doc(bob, 'users', 'alice', 'diary', '2026-12-24')));
-  await assertFails(getDoc(doc(bob, 'users', 'alice', 'photos', 'ph1')));
-  await assertFails(deleteDoc(doc(bob, 'users', 'alice', 'photos', 'ph1')));
-});
-
-test('rules reject oversized photos, invalid MIME types, raw photo field in items, and invalid collections', async () => {
+test('rules reject oversized photos, invalid MIME/URL, raw photo field in items, unknown collections, and bad diary date IDs', async () => {
   const alice = verifiedUser('alice');
 
   await assertFails(
