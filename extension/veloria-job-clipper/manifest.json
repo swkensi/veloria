@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Veloria Job Clipper",
+  "version": "1.0.0",
+  "description": "One-click job clipper that sends applications from LinkedIn, Unstop, Workday, and other portals directly to your Veloria Career tracker.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "https://identitytoolkit.googleapis.com/*",
+    "https://securetoken.googleapis.com/*",
+    "https://firestore.googleapis.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Add job to Veloria"
+  }
+}

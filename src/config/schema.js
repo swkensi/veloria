@@ -55,7 +55,7 @@ export const F = {
   ],
   career: [
     'Career',
-    'company,role,type:Internship|Full-time|Freelance|Campus|Hackathon|Other,status:Saved|Applied|Online test|Interview|Offer|Rejected|Withdrawn,applied on@,deadline@,compensation,location,link,contact or referral,notes and round updates*',
+    'company,role,type:Internship|Full-time|Freelance|Campus|Hackathon|Other,status:Saved|Applied|Online test|Interview|Offer|Deadline Passed|Rejected|Withdrawn|Archived,applied on@,deadline@,compensation,location,link,contact or referral,notes and round updates*',
   ],
   money: [
     'Money',
@@ -95,8 +95,11 @@ export const Q = {
   Tomorrow: 'My top three priorities|Something to finish or improve',
 };
 
-export const MOODS = ['Happy', 'Calm', 'Okay', 'Tired', 'Anxious', 'Sad'];
-export const ENERGIES = ['High', 'Medium', 'Low'];
+export const MOODS = ['Happy', 'Calm', 'Okay', 'Tired', 'Anxious', 'Sad', 'Depressed', 'Angry', 'Energetic', 'Bored', 'Excited', 'Highly energetic', ''];
+export const ENERGIES = ['High', 'Medium', 'Low', 'positive', 'negative'];
+export const Frequency = ['at The Level', 'Below the level', 'Above the Level'];
+export const ActionTaken = ["Completed all", "Completed most of it", "Completed some of it", "Completed less than half of it", "Did not complete any of it"]
+
 
 export const CSV_MODULES = [
   'money',

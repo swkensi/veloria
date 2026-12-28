@@ -15,6 +15,9 @@ import {
   saveItem,
   deleteItem,
   batchSaveItems,
+  saveApplication,
+  deleteApplication,
+  batchSaveApplications,
 } from './core/db.js';
 import {
   signUp,
@@ -32,7 +35,13 @@ import {
   monthlyReport,
   yearlyReport,
 } from './core/stats.js';
-import { buildCsvPreview, exportModuleCsv } from './core/csv.js';
+import {
+  buildCsvPreview,
+  exportModuleCsv,
+  APPLICATION_CSV_FIELDS,
+  buildApplicationsCsvPreview,
+  exportApplicationsCsv,
+} from './core/csv.js';
 import { buildBackupJson, importBackupToFirestore } from './core/backup.js';
 import { compressPhoto } from './utils/photo.js';
 import { downloadBlob } from './utils/download.js';
@@ -50,6 +59,12 @@ import {
 } from './ui/views.js';
 import { renderFormPage } from './ui/forms.js';
 import {
+  renderCareerPage,
+  renderCareerModal,
+  renderCareerCsvModal,
+} from './ui/career.js';
+import { buildSampleCareerRows, normalizeApplicationDoc } from './core/career.js';
+import {
   renderSetupMissing,
   renderAuthScreen,
   renderVerifyEmailScreen,
@@ -60,6 +75,27 @@ let currentUser = null;
 let authMode = 'login';
 let authEmailPrefill = '';
 let pendingClearItemPhoto = false;
+let careerCsvPreview = null;
+
+function ensureCareerUI() {
+  if (!UI.career) {
+    UI.career = {
+      filter: 'all',
+      search: '',
+      sort: 'smart',
+      hideInactive: false,
+      editingNoteId: null,
+      editingStatusId: null,
+    };
+  }
+  return UI.career;
+}
+
+function closeModal() {
+  const modalRoot = $('#modal-root');
+  if (modalRoot) modalRoot.innerHTML = '';
+  careerCsvPreview = null;
+}
 
 function applyTheme() {
   document.documentElement.dataset.theme = S.theme || '';
@@ -118,6 +154,12 @@ function renderApp() {
   topbar.hidden = false;
   const [page, param] = route();
   renderNav(page);
+  appEl.classList.toggle('app-main-wide', page === 'career');
+
+  if (page === 'career') {
+    appEl.innerHTML = renderCareerPage();
+    return;
+  }
 
   if (F[page]) {
     appEl.innerHTML = renderFormPage(page);
@@ -167,15 +209,36 @@ addEventListener('hashchange', () => {
   UI.editingCol = null;
   UI.editingId = null;
   pendingClearItemPhoto = false;
+  if (UI.career) {
+    UI.career.editingNoteId = null;
+    UI.career.editingStatusId = null;
+  }
+  closeModal();
   renderApp();
   scrollTo(0, 0);
 });
 
 const currentDiaryDate = () => $('[data-day]')?.dataset.day || '';
 
-// Live diary text & prompt updates
+// Live diary text & prompt updates + Career search
 addEventListener('input', (e) => {
   const t = e.target;
+  if (t.id === 'car-search') {
+    const cui = ensureCareerUI();
+    cui.search = t.value;
+    const pos = t.selectionStart ?? t.value.length;
+    renderApp();
+    const nextInput = $('#car-search');
+    if (nextInput) {
+      nextInput.focus();
+      try {
+        nextInput.setSelectionRange(pos, pos);
+      } catch {
+        // ignore selection errors on search inputs
+      }
+    }
+    return;
+  }
   const d = currentDiaryDate();
   if (!d) return;
   if (t.dataset.diaryField) {
@@ -309,16 +372,96 @@ addEventListener('change', async (e) => {
       }
       return;
     }
+
+    // Career tracker inline controls & CSV modal
+    if (t.id === 'car-sort') {
+      ensureCareerUI().sort = t.value;
+      renderApp();
+      return;
+    }
+
+    if (t.id === 'car-hide-inactive') {
+      ensureCareerUI().hideInactive = t.checked;
+      renderApp();
+      return;
+    }
+
+    if (ds.carQuickStatus) {
+      const row = listOf('applications').find((r) => r.id === ds.carQuickStatus);
+      if (row) {
+        const nextStatus = t.value;
+        const updated = {
+          ...row,
+          status: nextStatus,
+          archived: nextStatus === 'Archived',
+        };
+        await saveApplication(updated);
+        ensureCareerUI().editingStatusId = null;
+        alertBar(`Status updated to ${nextStatus}.`, 'ok', 2000);
+        renderApp();
+      }
+      return;
+    }
+
+    if (t.id === 'car-csv-file' && t.files?.[0]) {
+      const text = await t.files[0].text();
+      careerCsvPreview = {
+        ...buildApplicationsCsvPreview(text, listOf('applications')),
+        fileName: t.files[0].name,
+      };
+      const modalRoot = $('#modal-root');
+      if (modalRoot) modalRoot.innerHTML = renderCareerCsvModal(careerCsvPreview);
+      return;
+    }
+
+    if (ds.carCsvRow !== undefined && careerCsvPreview) {
+      const idx = Number(ds.carCsvRow);
+      if (careerCsvPreview.rows[idx]) {
+        careerCsvPreview.rows[idx].selected = t.checked;
+        const btn = $('#car-csv-commit');
+        if (btn) {
+          const count = careerCsvPreview.rows.filter((r) => r.selected).length;
+          btn.textContent = `Import selected (${count})`;
+        }
+      }
+      return;
+    }
   } catch (err) {
     console.error(err);
     alertBar(err?.message || 'That file could not be read.');
   }
 });
 
-// Keyboard Enter shortcuts
+// Keyboard shortcuts
 addEventListener('keydown', async (e) => {
-  if (e.key !== 'Enter') return;
   const t = e.target;
+  if (e.key === 'Escape') {
+    if ($('#car-modal-backdrop') || $('#car-csv-backdrop')) {
+      closeModal();
+      return;
+    }
+    if (UI.career && (UI.career.editingNoteId || UI.career.editingStatusId)) {
+      UI.career.editingNoteId = null;
+      UI.career.editingStatusId = null;
+      renderApp();
+      return;
+    }
+  }
+
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && t.dataset?.carNoteInput) {
+    e.preventDefault();
+    const id = t.dataset.carNoteInput;
+    const row = listOf('applications').find((r) => r.id === id);
+    if (row) {
+      await saveApplication({ ...row, notes: t.value.trim() });
+      ensureCareerUI().editingNoteId = null;
+      alertBar('Notes saved.', 'ok', 1800);
+      renderApp();
+    }
+    return;
+  }
+
+  if (e.key !== 'Enter') return;
   const val = (t.value || '').trim();
   try {
     if (t.id === 'new-task' && val) {
@@ -403,6 +546,36 @@ addEventListener('submit', async (e) => {
     return;
   }
 
+  // Career modal add/edit form (writes to Firestore `applications` collection)
+  if (form.id === 'car-modal-form') {
+    const id = form.dataset.carId || '';
+    const existing = id ? listOf('applications').find((r) => r.id === id) || {} : {};
+    const record = { ...existing, id: existing.id || makeId('app') };
+    delete record.updatedAt;
+    delete record.photo;
+
+    for (const el of form.elements) {
+      if (!el.name) continue;
+      record[el.name] = el.value.trim();
+    }
+    record.archived = record.status === 'Archived';
+
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      await saveApplication(record);
+      closeModal();
+      alertBar(id ? 'Application updated.' : 'Application added.', 'ok', 2200);
+      renderApp();
+    } catch (err) {
+      console.error(err);
+      alertBar(err?.message || 'Could not save application.');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+    return;
+  }
+
   // CRUD module form
   const col = form.dataset.col;
   if (!col || !F[col]) return;
@@ -457,11 +630,228 @@ addEventListener('submit', async (e) => {
 
 // Click actions
 addEventListener('click', async (e) => {
+  // Close Career modals when clicking backdrop
+  if (e.target.id === 'car-modal-backdrop' || e.target.id === 'car-csv-backdrop') {
+    closeModal();
+    return;
+  }
+
+  // Inline note click on Career row
+  const noteArea = e.target.closest('[data-car-edit-note]');
+  if (noteArea && !e.target.closest('button, a')) {
+    e.stopPropagation();
+    const id = noteArea.dataset.carEditNote;
+    const cui = ensureCareerUI();
+    cui.editingNoteId = id;
+    cui.editingStatusId = null;
+    renderApp();
+    const ta = $(`[data-car-note-input="${id}"]`);
+    if (ta) {
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+    return;
+  }
+
   const btn = e.target.closest('button');
-  if (!btn) return;
+  if (!btn) {
+    // Clicking anywhere else on a Career row opens the Edit modal
+    const carRow = e.target.closest('tr[data-car-row]');
+    if (carRow && !e.target.closest('a, input, select, textarea, .car-inline-note-editor, .car-row-actions')) {
+      const row = listOf('applications').find((r) => r.id === carRow.dataset.carRow);
+      if (row) {
+        const modalRoot = $('#modal-root');
+        if (modalRoot) modalRoot.innerHTML = renderCareerModal(row);
+      }
+    }
+    return;
+  }
   const ds = btn.dataset;
 
   try {
+    // Career tracker actions
+    if (ds.carFilter) {
+      const cui = ensureCareerUI();
+      cui.filter = cui.filter === ds.carFilter && ds.carFilter !== 'all' ? 'all' : ds.carFilter;
+      renderApp();
+      return;
+    }
+
+    if (btn.id === 'car-add-open' || btn.id === 'car-add-empty') {
+      const modalRoot = $('#modal-root');
+      if (modalRoot) modalRoot.innerHTML = renderCareerModal(null);
+      const first = $('#car-modal-form input[name="company"]');
+      if (first) first.focus();
+      return;
+    }
+
+    if (btn.id === 'car-modal-close' || btn.id === 'car-modal-cancel' || btn.id === 'car-csv-close' || btn.id === 'car-csv-cancel') {
+      closeModal();
+      return;
+    }
+
+    if (ds.carEdit) {
+      const row = listOf('applications').find((r) => r.id === ds.carEdit);
+      if (row) {
+        const modalRoot = $('#modal-root');
+        if (modalRoot) modalRoot.innerHTML = renderCareerModal(row);
+      }
+      return;
+    }
+
+    if (ds.carOpenStatus) {
+      const cui = ensureCareerUI();
+      cui.editingStatusId = ds.carOpenStatus;
+      cui.editingNoteId = null;
+      renderApp();
+      const sel = $(`[data-car-quick-status="${ds.carOpenStatus}"]`);
+      if (sel) sel.focus();
+      return;
+    }
+
+    if (ds.carNoteCancel) {
+      ensureCareerUI().editingNoteId = null;
+      renderApp();
+      return;
+    }
+
+    if (ds.carNoteSave) {
+      const id = ds.carNoteSave;
+      const ta = $(`[data-car-note-input="${id}"]`);
+      const row = listOf('applications').find((r) => r.id === id);
+      if (row && ta) {
+        await saveApplication({ ...row, notes: ta.value.trim() });
+        ensureCareerUI().editingNoteId = null;
+        alertBar('Notes saved.', 'ok', 1800);
+        renderApp();
+      }
+      return;
+    }
+
+    if (ds.carArchive || ds.carModalArchive) {
+      const id = ds.carArchive || ds.carModalArchive;
+      const row = listOf('applications').find((r) => r.id === id);
+      if (row) {
+        const nextArchived = !row.archived;
+        await saveApplication({
+          ...row,
+          archived: nextArchived,
+          status: nextArchived ? 'Archived' : row.status === 'Archived' ? 'Applied' : row.status,
+        });
+        if (ds.carModalArchive) closeModal();
+        alertBar(nextArchived ? 'Application archived.' : 'Application restored.', 'ok', 2000);
+        renderApp();
+      }
+      return;
+    }
+
+    if ((ds.carDelete || ds.carModalDelete) && !ds.sure) {
+      ds.sure = '1';
+      btn.textContent = ds.carModalDelete ? 'Tap again' : '✓';
+      btn.title = 'Click again to delete permanently';
+      return;
+    }
+
+    if (ds.carDelete || ds.carModalDelete) {
+      const id = ds.carDelete || ds.carModalDelete;
+      await deleteApplication(id);
+      if (ds.carModalDelete) closeModal();
+      alertBar('Application deleted.', 'ok', 2000);
+      renderApp();
+      return;
+    }
+
+    if (btn.id === 'car-csv-open') {
+      careerCsvPreview = null;
+      const modalRoot = $('#modal-root');
+      if (modalRoot) modalRoot.innerHTML = renderCareerCsvModal(null);
+      return;
+    }
+
+    if (btn.id === 'car-csv-template') {
+      const headers = APPLICATION_CSV_FIELDS.join(',');
+      const sample = 'GitLab,Solutions Architect (SMB),Full-time • Remote,2026-12-26,2027-01-15,Applied,Under Review • In Process,Remote / India,"Remote / India, competitive",Resume tailored.,manual,,,';
+      downloadBlob('veloria-applications-template.csv', `${headers}\n${sample}\n`, 'text/csv');
+      return;
+    }
+
+    if (btn.id === 'car-csv-commit' && careerCsvPreview) {
+      const chosen = careerCsvPreview.rows.filter((r) => r.selected).map((r) => r.data);
+      if (!chosen.length) {
+        alertBar('No rows selected to import.', 'info');
+        return;
+      }
+      btn.disabled = true;
+      const count = await batchSaveApplications(chosen);
+      closeModal();
+      alertBar(`Imported ${count} application(s) into Firestore.`, 'ok');
+      renderApp();
+      return;
+    }
+
+    if (btn.id === 'car-export-csv') {
+      downloadBlob('veloria-applications.csv', exportApplicationsCsv(listOf('applications')), 'text/csv');
+      return;
+    }
+
+    if (btn.id === 'car-migrate-legacy') {
+      btn.disabled = true;
+      const existing = listOf('applications');
+      const existingKeys = new Set(
+        existing.map((r) => `${(r.company || '').toLowerCase()}|${(r.role || '').toLowerCase()}|${r.appliedDate || ''}`)
+      );
+      const toCopy = listOf('career')
+        .map((r) => normalizeApplicationDoc(r, r.id))
+        .filter((r) => {
+          const key = `${(r.company || '').toLowerCase()}|${(r.role || '').toLowerCase()}|${r.appliedDate || ''}`;
+          return !existingKeys.has(key);
+        });
+      if (!toCopy.length) {
+        alertBar('All legacy records are already in applications.', 'info');
+        return;
+      }
+      const count = await batchSaveApplications(toCopy);
+      alertBar(`Copied ${count} legacy record(s) into applications.`, 'ok');
+      renderApp();
+      return;
+    }
+
+    if (btn.id === 'car-scroll-bottom') {
+      const scroller = $('#car-table-scroll');
+      if (scroller && scroller.scrollHeight > scroller.clientHeight + 4) {
+        scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (btn.id === 'car-scroll-top') {
+      const scroller = $('#car-table-scroll');
+      if (scroller && scroller.scrollTop > 4) {
+        scroller.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (btn.id === 'car-load-samples') {
+      btn.disabled = true;
+      await batchSaveApplications(buildSampleCareerRows());
+      alertBar('Loaded 5 sample applications into Firestore. You can edit or delete any row anytime.', 'ok', 3500);
+      renderApp();
+      return;
+    }
+
+    if (btn.id === 'car-reset-filters') {
+      const cui = ensureCareerUI();
+      cui.filter = 'all';
+      cui.search = '';
+      cui.hideInactive = false;
+      renderApp();
+      return;
+    }
     // Auth mode switches
     if (ds.authMode) {
       const emailInput = $('#auth-form input[name="email"]');

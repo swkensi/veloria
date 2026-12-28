@@ -26,8 +26,15 @@ export function occurs(event, date) {
 
 export function eventsOn(date) {
   const regular = listOf('events').filter((e) => occurs(e, date));
-  const deadlines = listOf('career')
-    .filter((c) => c.deadline === date)
+  const seen = new Set();
+  const deadlines = [...listOf('applications'), ...listOf('career')]
+    .filter((c) => {
+      if (!c || c.deadline !== date || c.archived || c.status === 'Archived') return false;
+      const key = `${(c.company || '').toLowerCase()}|${(c.role || '').toLowerCase()}|${c.deadline}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .map((c) => ({
       title: `Deadline: ${c.company || 'Company'}${c.role ? ' — ' + c.role : ''}`,
       category: 'Placement',
@@ -107,7 +114,13 @@ export function rangeStats(dates, state = S) {
   const activities = inRange('activities');
   const doneActivities = activities.filter((a) => a.status === 'Done');
   const trackedMins = doneActivities.reduce((s, a) => s + minutesBetween(a), 0);
-  const career = inRange('career', 'applied on');
+  const career = [
+    ...(state.items.applications || []),
+    ...(state.items.career || []),
+  ].filter((x) => {
+    const dt = x.appliedDate || x['applied on'];
+    return dt && dateSet.has(dt);
+  });
   const memories = inRange('memories');
 
   const tasks = dates.flatMap((d) => state.diary[d]?.tasks || []);
@@ -228,7 +241,10 @@ export function dailyReport(date, state = S) {
 }
 
 export function careerSummary(state = S) {
-  const rows = state.items.career || [];
+  const rows = [
+    ...(state.items.applications || []),
+    ...(state.items.career || []),
+  ];
   const byStatus = {};
   for (const r of rows) {
     const st = r.status || 'Saved';
