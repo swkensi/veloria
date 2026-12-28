@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Veloria Job Clipper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="hdr">
+    <div class="brand">
+      <span class="dot" aria-hidden="true"></span>
+      <span>Veloria <em class="tag">Job Clipper</em></span>
+    </div>
+    <button type="button" id="toggle-auth-btn" class="link-btn" hidden>Account</button>
+  </header>
+
+  <div id="status-banner" class="banner" hidden></div>
+
+  <!-- Auth panel (shown when signed out or when clicking Account) -->
+  <section id="auth-section" class="panel" hidden>
+    <p class="hint" id="auth-hint">Sign in with your verified Veloria account to clip jobs directly into your private tracker.</p>
+    <form id="auth-form">
+      <label>
+        <span>Email</span>
+        <input type="email" id="auth-email" required placeholder="you@example.com">
+      </label>
+      <label>
+        <span>Password</span>
+        <input type="password" id="auth-password" required placeholder="Your Veloria password">
+      </label>
+      <div class="row">
+        <button type="submit" id="auth-submit" class="btn-primary">Sign in</button>
+        <button type="button" id="auth-signout" class="btn-ghost" hidden>Sign out</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Main job clipper form -->
+  <form id="clip-form" class="panel">
+    <div class="grid-2">
+      <label>
+        <span>Company *</span>
+        <input type="text" id="field-company" required placeholder="e.g. Stripe">
+      </label>
+      <label>
+        <span>Role *</span>
+        <input type="text" id="field-role" required placeholder="e.g. SWE Intern">
+      </label>
+    </div>
+
+    <div class="grid-2">
+      <label>
+        <span>Work type</span>
+        <input type="text" id="field-workType" list="worktype-opts" placeholder="Full-time • Remote">
+        <datalist id="worktype-opts">
+          <option value="Full-time • Remote"></option>
+          <option value="Full-time • Hybrid"></option>
+          <option value="Full-time • On-site"></option>
+          <option value="Internship • Remote"></option>
+          <option value="Internship • Hybrid"></option>
+          <option value="Internship • On-site"></option>
+          <option value="Campus • Full-time"></option>
+        </datalist>
+      </label>
+      <label>
+        <span>Status</span>
+        <select id="field-status">
+          <option value="Applied" selected>Applied</option>
+          <option value="Saved">Saved</option>
+          <option value="Online test">Online test</option>
+          <option value="Interview">Interview</option>
+          <option value="Offer">Offer</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="grid-2">
+      <label>
+        <span>Location</span>
+        <input type="text" id="field-location" placeholder="Bengaluru / Remote">
+      </label>
+      <label>
+        <span>Compensation</span>
+        <input type="text" id="field-compensation" placeholder="Optional">
+      </label>
+    </div>
+
+    <div class="grid-2">
+      <label>
+        <span>Applied date</span>
+        <input type="date" id="field-appliedDate">
+      </label>
+      <label>
+        <span>Deadline</span>
+        <input type="date" id="field-deadline">
+      </label>
+    </div>
+
+    <label>
+      <span>Job URL</span>
+      <input type="url" id="field-link" placeholder="https://...">
+    </label>
+
+    <label>
+      <span>Notes</span>
+      <textarea id="field-notes" rows="2" placeholder="Next steps, referral, or key details…"></textarea>
+    </label>
+
+    <button type="submit" id="clip-submit" class="btn-primary btn-full">+ Add to Veloria</button>
+    <p class="tiny-meta">Detected from <strong id="detected-source">current tab</strong> · Saved with <code>source: "extension"</code></p>
+  </form>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -12,8 +12,23 @@ import {
   weeklyReport,
   careerSummary,
 } from '../../src/core/stats.js';
-import { parseCsvText, buildCsvPreview, exportModuleCsv } from '../../src/core/csv.js';
+import {
+  parseCsvText,
+  buildCsvPreview,
+  exportModuleCsv,
+  buildApplicationsCsvPreview,
+  exportApplicationsCsv,
+} from '../../src/core/csv.js';
 import { normalizeBackupData, buildBackupJson } from '../../src/core/backup.js';
+import {
+  effectiveCareerStatus,
+  isInactiveCareerRow,
+  careerDeadlineMeta,
+  computeCareerStats,
+  filterAndSortCareerRows,
+  normalizeApplicationDoc,
+  toApplicationDoc,
+} from '../../src/core/career.js';
 
 function fakeState() {
   return {
@@ -202,4 +217,128 @@ test('legacy v0 backup JSON (fake data) normalizes without losing fields and exp
   assert.equal(roundTrip.schemaVersion, 1);
   assert.equal(roundTrip.diary['2026-12-22'].text, 'First entry');
   assert.equal(roundTrip.items.career.length, 2);
+});
+
+test('career tracker auto-expires past deadlines, protects Interview/Offer, counts stats, and sorts active first', () => {
+  const refDate = '2026-12-26';
+  const rows = [
+    { id: '1', company: 'GitLab', role: 'SA', status: 'Applied', 'applied on': '2026-12-26', deadline: '2027-01-15' },
+    { id: '2', company: 'Stripe', role: 'SE', status: 'Interview', 'applied on': '2026-12-10', deadline: '2026-12-20', 'interview date': '2027-01-03' },
+    { id: '3', company: 'Atlassian', role: 'SSA', status: 'Applied', 'applied on': '2026-11-28', deadline: '2026-12-15' },
+    { id: '4', company: 'Razorpay', role: 'TSE', status: 'Rejected', 'applied on': '2026-11-15', deadline: '2026-11-30' },
+    { id: '5', company: 'Zepto', role: 'SWE', status: 'Deadline Passed', 'applied on': '2026-11-01', deadline: '2026-11-20' },
+    { id: '6', company: 'Acme', role: 'Intern', status: 'Offer', 'applied on': '2026-12-01', deadline: '2026-12-10' },
+    { id: '7', company: 'Beta', role: 'SDE', status: 'Applied', 'applied on': '2026-12-24', deadline: '2026-12-28' },
+  ];
+
+  // Auto-expiry check
+  assert.equal(effectiveCareerStatus(rows[0], refDate), 'Applied');
+  assert.equal(effectiveCareerStatus(rows[1], refDate), 'Interview'); // protected!
+  assert.equal(effectiveCareerStatus(rows[2], refDate), 'Deadline Passed'); // auto-expired!
+  assert.equal(effectiveCareerStatus(rows[5], refDate), 'Offer'); // protected!
+  assert.equal(isInactiveCareerRow(rows[2], refDate), true);
+  assert.equal(isInactiveCareerRow(rows[3], refDate), true);
+  assert.equal(isInactiveCareerRow(rows[0], refDate), false);
+
+  // Deadline metadata
+  const glMeta = careerDeadlineMeta(rows[0], refDate);
+  assert.equal(glMeta.label, 'Active • 20 days left');
+  assert.equal(glMeta.tone, 'amber');
+
+  const betaMeta = careerDeadlineMeta(rows[6], refDate);
+  assert.equal(betaMeta.label, 'Active • 2 days left');
+  assert.equal(betaMeta.tone, 'urgent');
+
+  const stMeta = careerDeadlineMeta(rows[1], refDate);
+  assert.equal(stMeta.label, 'Interview scheduled 03 Jan');
+  assert.equal(stMeta.tone, 'teal');
+
+  const atMeta = careerDeadlineMeta(rows[2], refDate);
+  assert.equal(atMeta.isAutoExpired, true);
+  assert.equal(atMeta.tone, 'ash');
+
+  // Stats
+  const stats = computeCareerStats(rows, refDate);
+  assert.equal(stats.total, 7);
+  assert.equal(stats.active, 2); // GitLab + Beta
+  assert.equal(stats.interviews, 1); // Stripe
+  assert.equal(stats.offers, 1); // Acme
+  assert.equal(stats.inactive, 3); // Atlassian + Razorpay + Zepto
+  assert.equal(stats.passedDeadline, 2); // Atlassian + Zepto
+  assert.equal(stats.dueSoon, 1); // Beta (2 days left)
+
+  // Smart sort keeps active rows on top and inactive rows at bottom
+  const sorted = filterAndSortCareerRows(rows, { sort: 'smart' }, refDate);
+  assert.deepEqual(
+    sorted.slice(0, 4).map((r) => r.company),
+    ['Acme', 'Stripe', 'GitLab', 'Beta']
+  );
+  assert.equal(isInactiveCareerRow(sorted[4], refDate), true);
+
+  // Filter inactive only
+  const inactiveOnly = filterAndSortCareerRows(rows, { filter: 'inactive' }, refDate);
+  assert.equal(inactiveOnly.length, 3);
+
+  // Search
+  const searchStripe = filterAndSortCareerRows(rows, { search: 'stripe' }, refDate);
+  assert.equal(searchStripe.length, 1);
+  assert.equal(searchStripe[0].company, 'Stripe');
+});
+
+test('applications schema normalization, legacy compatibility, and CSV import/export work cleanly', () => {
+  const legacy = {
+    id: 'car_1',
+    company: 'Atlassian',
+    role: 'SWE Intern',
+    type: 'Internship',
+    workMode: 'Remote',
+    'applied on': '2026-12-20',
+    deadline: '2027-01-10',
+    status: 'Interview',
+    stage: 'Round 2 • 03 Jan',
+    location: 'Remote',
+    compensation: '₹1L/mo',
+    'notes and round updates': 'Focus on system design.',
+    'contact or referral': 'Priya',
+  };
+
+  const norm = normalizeApplicationDoc(legacy, legacy.id);
+  assert.equal(norm.workType, 'Internship • Remote');
+  assert.equal(norm.appliedDate, '2026-12-20');
+  assert.equal(norm.statusSubtext, 'Round 2 • 03 Jan');
+  assert.equal(norm.notes, 'Focus on system design.');
+  assert.equal(norm.contact, 'Priya');
+  assert.equal(norm.source, 'manual');
+
+  const out = toApplicationDoc({
+    company: 'Stripe',
+    role: 'Solutions Engineer',
+    workType: 'Full-time • Hybrid',
+    appliedDate: '2026-12-27',
+    status: 'Applied',
+    statusSubtext: 'Under Review • In Process',
+    location: 'Bengaluru',
+    compensation: 'Competitive',
+    notes: 'Clipped from LinkedIn',
+    source: 'extension',
+  });
+  assert.equal(out.data.source, 'extension');
+  assert.equal(out.data.appliedDate, '2026-12-27');
+  assert.equal(out.data.statusSubtext, 'Under Review • In Process');
+
+  const csv = [
+    'company,role,workType,appliedDate,deadline,status,statusSubtext,location,compensation,notes,source',
+    'Stripe,Solutions Engineer,Full-time • Hybrid,2026-12-27,2027-01-05,Applied,Under Review • In Process,Bengaluru,Competitive,Test note,email',
+    'Atlassian,SWE Intern,Internship • Remote,2026-12-20,2027-01-10,Interview,Round 2 • 03 Jan,Remote,₹1L/mo,Dup,manual',
+  ].join('\n');
+
+  const prev = buildApplicationsCsvPreview(csv, [norm]);
+  assert.equal(prev.existingDuplicateCount, 1);
+  assert.equal(prev.rows[0].selected, true);
+  assert.equal(prev.rows[0].data.source, 'email');
+  assert.equal(prev.rows[1].selected, false);
+
+  const exported = exportApplicationsCsv([norm]);
+  assert.match(exported, /appliedDate/);
+  assert.match(exported, /"Internship • Remote"/);
 });

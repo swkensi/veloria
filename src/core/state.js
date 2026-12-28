@@ -4,6 +4,7 @@ import { isSafeImageDataUrl } from '../utils/dom.js';
 export function createEmptyItems() {
   const items = {};
   for (const col of COLLECTIONS) items[col] = [];
+  items.applications = [];
   return items;
 }
 

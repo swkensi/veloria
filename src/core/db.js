@@ -11,6 +11,7 @@ import {
 import { getFirebaseServices } from '../config/firebase.js';
 import { COLLECTIONS, defaultHabits } from '../config/schema.js';
 import { S, ensureDay, normalizeTask } from './state.js';
+import { normalizeApplicationDoc, toApplicationDoc } from './career.js';
 import { isSafeImageDataUrl, isValidDateStr, makeId } from '../utils/dom.js';
 import { alertBar, statusPill } from '../ui/notify.js';
 
@@ -185,6 +186,46 @@ export function startListeners(uid, onDataChange) {
       )
     );
   }
+
+  // 5. Real-time Career Tracker `applications` collection (users/{uid}/applications)
+  let initialAppsLoaded = false;
+  let knownAppIds = new Set();
+  unsubscribers.push(
+    onSnapshot(
+      subColRef(uid, 'applications'),
+      (snap) => {
+        markStatus(snap);
+        const rows = [];
+        const addedExternal = [];
+        snap.forEach((docSnap) => {
+          const norm = normalizeApplicationDoc(docSnap.data() || {}, docSnap.id);
+          rows.push(norm);
+          if (initialAppsLoaded && !knownAppIds.has(norm.id) && (norm.source === 'email' || norm.source === 'extension')) {
+            addedExternal.push(norm);
+          }
+        });
+        rows.sort((a, b) => {
+          const da = a.appliedDate || '';
+          const dbv = b.appliedDate || '';
+          if (da !== dbv) return dbv.localeCompare(da);
+          return String(b.id).localeCompare(String(a.id));
+        });
+        knownAppIds = new Set(rows.map((r) => r.id));
+        initialAppsLoaded = true;
+        S.items.applications = rows;
+        if (addedExternal.length) {
+          const first = addedExternal[0];
+          alertBar(
+            `New application synced: ${first.company || 'Job'}${addedExternal.length > 1 ? ` (+${addedExternal.length - 1} more)` : ''} (${first.source})`,
+            'ok',
+            4500
+          );
+        }
+        onDataChange('applications');
+      },
+      handleErr('applications')
+    )
+  );
 }
 
 export async function saveSettings() {
@@ -299,6 +340,41 @@ export async function saveItem(col, item) {
   return id;
 }
 
+export async function saveApplication(app) {
+  const uid = requireUid();
+  const { db } = getFirebaseServices();
+  const { id, data } = toApplicationDoc(app);
+  await setDoc(doc(db, 'users', uid, 'applications', id), {
+    ...data,
+    updatedAt: serverTimestamp(),
+  });
+  return id;
+}
+
+export async function deleteApplication(id) {
+  const uid = requireUid();
+  const { db } = getFirebaseServices();
+  await deleteDoc(doc(db, 'users', uid, 'applications', id));
+}
+
+export async function batchSaveApplications(apps = []) {
+  const uid = requireUid();
+  const { db } = getFirebaseServices();
+  const ops = apps.map((app) => {
+    const { id, data } = toApplicationDoc(app);
+    return {
+      type: 'set',
+      ref: doc(db, 'users', uid, 'applications', id),
+      data: {
+        ...data,
+        updatedAt: serverTimestamp(),
+      },
+    };
+  });
+  await commitBatchedOps(ops);
+  return ops.length;
+}
+
 export async function deleteItem(col, id, photoId = '') {
   const uid = requireUid();
   if (!COLLECTIONS.includes(col)) throw new Error('Unknown collection.');
@@ -351,7 +427,7 @@ export async function deleteCollectionDocs(uid, colName) {
 }
 
 export async function deleteAllUserData(uid) {
-  const allCols = ['diary', 'photos', ...COLLECTIONS];
+  const allCols = ['diary', 'photos', 'applications', ...COLLECTIONS];
   for (const colName of allCols) {
     await deleteCollectionDocs(uid, colName);
   }
